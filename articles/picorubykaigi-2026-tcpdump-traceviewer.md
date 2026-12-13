@@ -1,5 +1,5 @@
 ---
-title: "PicoRubyKaigi 2026 Assembleで紹介しきれなかったmrbgemを紹介！ tcpdumpとtraceviewer"
+title: "PicoRubyKaigi 2026 Assembleで紹介しきれなかったmrbgem - tcpdump & traceviewer"
 emoji: "💎"
 type: "tech" # tech: 技術記事 / idea: アイデア
 topics:
@@ -8,7 +8,12 @@ topics:
   - tcpdump
 published: true
 published_at: "2026-12-19 00:00"
+publication_name: "fusic"
 ---
+
+:::message
+この記事は [mrubyファミリ (組み込み向け軽量Ruby) Advent Calendar 2026](https://qiita.com/advent-calendar/2026/mruby-family) の19日目の記事です。
+:::
 
 私はPicoRubyをESP32で動かせるようにするためのプロジェクトであるR2P2-ESP32を開発しています。
 先日開催されたPicoRubyKaigiでも、PicoRubyのエコシステムについてお話しさせていただきました。
@@ -25,6 +30,8 @@ published_at: "2026-12-19 00:00"
 名前の通りマイコン上でtcpdumpをできるようにするmrbgemです。
 
 https://github.com/yuuu/picoruby-tcpdump
+
+![](/images/picorubykaigi-2026-tcpdump-traceviewer/tcpdump-overview.drawio.png)
 
 ### モチベーション
 
@@ -105,12 +112,7 @@ lwIPを使っている環境なら共通で使えるので、ESP32のWi-Fiに加
 このリングバッファは、固定長の要素を並べるのではなく、pcapファイルのレコードをそのままの形で詰め込むバイトバッファです。
 1つのレコードは、16バイトのレコードヘッダ(タイムスタンプの秒・マイクロ秒、記録した長さ、元のフレーム長)と、フレームの先頭 `snaplen` バイトで構成されます。
 
-```
-            tail(読み出し位置)                 head(書き込み位置)
-              ↓                                    ↓
- ... 空き | ヘッダ16B | フレーム | ヘッダ16B | フレーム | 空き ...
-          |<---- レコード ---->|<---- レコード ---->|
-```
+![](/images/picorubykaigi-2026-tcpdump-traceviewer/pcap-ring-buffer.drawio.png)
 
 フレームの長さはまちまちなので、レコードも可変長です。
 バッファの末尾をまたぐレコードは、`memcpy` を2回に分けて前後に書き込みます。
@@ -135,6 +137,8 @@ mrubyにおけるタスク実行やスケジューリングを実現する仕組
 これを使うとマイコン上で、複数のタスクがコンテキストを切り替えながら動作するのですが、その切り替わりを可視化するツールとして開発しました。
 
 https://github.com/yuuu/picoruby-traceviewer
+
+![](/images/picorubykaigi-2026-tcpdump-traceviewer/traceviewer-overview.drawio.png)
 
 ### モチベーション
 

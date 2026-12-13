@@ -19,6 +19,6 @@
   "homepage": "https://github.com/yuuu/zenn#readme",
   "dependencies": {
     "zen-cli": "^0.0.2",
-    "zenn-cli": "^0.5.4"
+    "zenn-cli": "^0.5.20"
   }
 }

@@ -1,0 +1,197 @@
+---
+title: "ESP32とRubyで動くSLAMローバー「esp32-rover」を作った"
+emoji: "🤖"
+type: "tech" # tech: 技術記事 / idea: アイデア
+topics:
+  - Ruby
+  - ESP32
+  - SLAM
+  - Spinel
+published: false
+---
+
+## はじめに
+
+「いつかRubyでロボットを作ってみたい」
+
+私自身、長年そう考えていました。
+しかし、Rubyという言語はCやRustに比べるとどうしてもリアルタイム性という観点で不利です。
+この点は、ロボット制御はもちろん、組込みシステムのプログラミング全般においてRubyを使う際の課題として常に立ちはだかっています。
+
+そんな中、 [RubyKaigi 2026](https://rubykaigi.org/2026/) の [Matz Keynote](https://rubykaigi.org/2026/presentations/yukihiro_matz.html) で [Spinel](https://github.com/matz/spinel) が発表されました。
+それはRubyで書かれたプログラムをC言語に変換するAOTコンパイラとのこと。
+
+これを使えばロボット制御もRubyで行えるはず。ということで今回、SLAMローバーを開発しました。
+
+## esp32-rover とは
+
+まずはものを見てもらうほうが早いと思い、動画を公開したのでこちらをご覧ください。
+
+### 作ったもの
+
+動画のように障害物を回避しながら、予め設定したゴールに向かって自動運転するローバーを作りました。
+
+https://github.com/yuuu/esp32-rover
+
+このリポジトリにはハードウェアおよびソフトウェア(ファームウェア)の両方が含まれています。
+フレームはCADデータとして公開しており、お手元の3Dプリンタで印刷が可能です。
+基板はKiCADのプロジェクトで、[JLCPCB](https://jlcpcb.com/jp) 等へ発注することで、製造できます。
+
+もちろん、ファームウェアもお手元のPCでビルド・書き込みできます。
+
+### 現在のステータス
+
+動画のようなSLAM(Simultaneous Localization and Mapping)走行を実現しています。
+
+このローバーは上部に搭載された青い部品(LiDAR)で周囲の障害物を検知し、地図情報を構成しています。
+また、モーターに取り付けられたエンコーダにより回転数を取得し、自分の向いている方向や進んだ距離を推定しています。
+
+これらの情報を使いながら、障害物にぶつからないようにゴールを目指して走行します。
+
+## ハードウェア
+
+### 部品構成
+
+主な部品は以下のとおりです。
+
+| 用途 | 部品 | 数量 | 購入先 |
+| --- | --- | ---: | --- |
+| マイコン | Seeed Studio XIAO ESP32-S3 | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g118078/) |
+| モータードライバ | 東芝 TC78H653FTG（IN/INモードで使用） | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g114746/) |
+| モーター | MERCURY MG12A06E-060310-50（6V、ギア比1:50、7PPRエンコーダ付き） | 2 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g130984/) |
+| タイヤ | FEETECH FS90R-W のゴムタイヤ（Φ60、ホイールは3Dプリント） | 2 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g113207/) |
+| LiDAR | YDLIDAR X2 | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g117302/) |
+| 電池ボックス | COMF BH-363-1B（単3×6本） | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g110611/) |
+| 三端子レギュレータ | ROHM BA50DD0T（低損失、5V 2A。モーター電源VM用） | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g130253/) |
+| キャスター | Φ12mm ボール（ホルダーは3Dプリント） | 2 | [Amazon](https://www.amazon.co.jp/dp/B00IWFMNSM) |
+
+### 3Dプリントのフレーム（FreeCADのパラメトリック設計）
+
+![FreeCADで作ったフレームのモデル（青が3Dプリント部品）](/images/esp32-rover-espinel/frame.png)
+
+フレームはすべて3Dプリントです。直径130mmの円形デッキを3段に重ね、全高は約141mmです。
+
+| 段 | 載せているもの |
+| --- | --- |
+| ベース | モーター、電池ボックス、キャスター |
+| ミッドデッキ | メイン基板 |
+| トップデッキ | LiDAR |
+
+フレームのモデルは、GUIで描かずに FreeCAD の Python スクリプト（`cad/frame.py`）で生成しています。モデル（`frame.FCStd`）と印刷用のSTLは、このスクリプトだけから作られます。
+
+```sh
+freecadcmd cad/frame.py      # cad/frame.FCStd と cad/stl/*.stl を出力
+`
+
+寸法はすべて、スクリプト冒頭に名前付きの定数として並べています。
+
+```python
+BODY_D = 130.0          # round deck diameter
+PLATE_T = 3.0
+BASE_Z = 10.0           # ground clearance of the base bottom
+AXLE_Z = WHEEL_D / 2    # axle height 30
+```
+
+デッキの高さなども、部品の寸法から計算で決めています。たとえばミッドデッキの高さは、電池ボックスの高さ、電池が滑り落ちないための後ろ壁、配線の逃げなどを足し合わせたものです。
+
+```python
+MID_Z = BASE_Z + PLATE_T + BAT_H + BAT_REAR_WALL_H + BAT_LIFT_CLR + MOTOR_CABLE_CLR   # mid deck bottom (=51)
+```
+
+そのため、部品を変えて寸法が1つ変わっても、関係する部分が連動して変わります。テキストなので、変更の差分をgitで追いやすいのもよいところです。
+
+#### 印刷する部品
+
+`cad/stl/` には次のSTLが出力されます。どれも、平らな面を下にした印刷向きで出力しています。
+
+| ファイル | 内容 |
+| --- | --- |
+| `Base_Plate.stl` | ベース（モーターの受け、電池のトレイ、キャスターの座） |
+| `Mid_Deck.stl` | ミッドデッキ |
+| `Top_Deck.stl` | トップデッキ |
+| `Wheel_x2.stl` | ホイール（FS90R-W のゴムタイヤをはめる） |
+| `Caster_x2.stl` | キャスターのボールホルダー |
+| `Basket.stl` | 前方に取り付ける小物入れ |
+| `Stand.stl` | 書き込み時に車体を浮かせておく台 |
+
+デッキ間の支柱はデッキと一体で印刷し、M3のタッピングねじで留めます。ベースの底面は平らにしてあり、サポートなしで印刷できます。キャスターのボールホルダーを別部品にしてベースの下から押し当てる構造にしたのも、底面を平らに保つためです。
+
+`Stand.stl` は、ローバー本体ではなく作業用の台です。このローバーはファームウェアを書き込んだ直後に走り出すことがあるので、タイヤを浮かせた状態で書き込めるようにしています。
+
+#### テストピースで実物に合わせる
+
+はめあいは実際に印刷してみないと分かりません。そこで `cad/test_fit.py` で、フレームの形状から必要な部分だけを切り出した小さなテストピースを作れるようにしています。
+
+| テストピース | 確認すること |
+| --- | --- |
+| `TestFit_Motor` | モーターの受け部分 |
+| `TestFit_LiDAR` | LiDARの脚の位置と穴 |
+| `TestFit_Bore` | ホイールのDカット穴のクリアランス（数種類を並べて印刷） |
+| `TestFit_Caster` | キャスターのボールの座とねじ穴 |
+| `TestFit_Clip` | 小物入れのクリップの開口幅（数種類を並べて印刷） |
+
+試した結果は、定数とコメントに残しています。
+
+```python
+BORE_CLR = 0.33         # D-cut bore clearance (diameter and flat). TestFit_Bore: 0.3 was tight, 0.35 was just right
+BALL_CLR = 0.4          # ball clearance in the holder (radius). 0.2 was too tight to roll
+```
+
+### メイン基板（KiCad）
+
+![KiCadで設計したメイン基板（3Dビューア）](/images/esp32-rover-espinel/pcb.png)
+
+マイコン、モータードライバ、電源をまとめたメイン基板を KiCad で設計しました。60×60mmの2層基板で、部品はすべてスルーホールです。四隅のM3穴は50mmピッチで、ミッドデッキに固定します。
+
+#### 電源
+
+電池（単3×6本）からの電源は J5 から入り、三端子レギュレータで5Vにします。この5Vを、モータードライバのモーター電源（VM）、XIAO ESP32-S3 の5Vピン、LiDARの3つにそのまま配っています。モータードライバのSTBYとエンコーダの電源には、XIAOが出力する3.3Vを使っています。
+
+#### 結線
+
+XIAO ESP32-S3 のピン割り当ては次のとおりです。
+
+| XIAOのピン | GPIO | 接続先 |
+| --- | --- | --- |
+| D0 / D1 | GPIO1 / GPIO2 | モータードライバ IN1 / IN2（モーターA） |
+| D2 / D3 | GPIO3 / GPIO4 | モータードライバ IN3 / IN4（モーターB） |
+| D4 / D5 | GPIO5 / GPIO6 | エンコーダA のA相 / B相（J2） |
+| D8 / D9 | GPIO7 / GPIO8 | エンコーダB のA相 / B相（J4） |
+| D7 | GPIO44 | LiDARのTX（J6） |
+| D10 | GPIO9 | LiDARのM_CTR（J6） |
+
+モータードライバは MODE を GND につないで IN/IN モードで使い、STBY は3.3Vに固定しています。IN/IN モードでは、2本の入力ピンにPWMを入れることで正転・逆転・ブレーキを切り替えられます。
+
+モーター用のねじ端子（J1, J3）は3極で、モーター出力2本に加えて、エンコーダ用の3.3Vも出しています。エンコーダのA相・B相とGNDは、もう一方の端子（J2, J4）でつなぎます。
+
+LiDAR（YDLIDAR X2）は送信専用なので、XIAOからはTXだけを受けています。M_CTR（モーターの回転速度制御）はXIAOにつないであるものの、今は入力のままにして X2 の既定の回転速度で使っています。
+
+## espinel とは
+
+### Spinel：RubyのAOTコンパイラ
+
+### espinelでできること
+
+### PicoRubyとの違い
+
+## ファームウェア
+
+### 正方形走行：ホイールオドメトリによる走行制御
+
+### SLAMブリッジ：Wi-Fi経由でホストと連携
+
+### 共通コードの切り出し（ESP-IDFコンポーネントとspinパッケージ）
+
+## SLAM
+
+### ホスト側SLAM（Pure Ruby）
+
+### シミュレータで先に動かす
+
+### ローバー単体でSLAMは動くのか（slam-bench）
+
+### ローバー上で動かす（slam-standalone）
+
+## 今後の課題
+
+## まとめ

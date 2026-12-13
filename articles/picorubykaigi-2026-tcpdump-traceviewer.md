@@ -15,15 +15,15 @@ publication_name: "fusic"
 この記事は [mrubyファミリ (組み込み向け軽量Ruby) Advent Calendar 2026](https://qiita.com/advent-calendar/2026/mruby-family) の19日目の記事です。
 :::
 
-私はPicoRubyをESP32で動かせるようにするためのプロジェクトであるR2P2-ESP32を開発しています。
-先日開催されたPicoRubyKaigiでも、PicoRubyのエコシステムについてお話しさせていただきました。
+私は [PicoRuby](https://github.com/picoruby/picoruby) をESP32で動かせるようにするためのプロジェクトである [R2P2-ESP32](https://github.com/picoruby/R2P2-ESP32) を開発しています。
+先日開催された [PicoRubyKaigi 2026 Assemble](https://picorubykaigi.org/2026/) でも、PicoRubyのエコシステムについてお話しさせていただきました。
 
 @[speakerdeck](22c7211e561e42d7b7b6e4d802b9a1d5)
 
-さて、実は発表準備をする中で息抜きがてら作ったmrbgemが2つほどあります。
+さて、実は発表準備をする中で **息抜きがてら** 作ったmrbgemが2つほどあります。
 どちらもエコシステムと言えなくもないネタで、発表時間に余裕があれば話すつもりだったのですが、実際そんな余裕はなくお蔵入りとなってしまいました。
 
-そこで、この記事でその2つのmrbgemをご紹介します。
+そんなわけで、この記事でその2つのmrbgemをご紹介します。
 
 ##  picoruby-tcpdump
 
@@ -42,14 +42,14 @@ https://github.com/yuuu/picoruby-tcpdump
 
 ### 使い方
 
-`components/picoruby-esp32/build_config/xtensa-esp-picoruby.rb`(RISC-V系のチップなら `riscv-esp-picoruby.rb`)に、1行追加するだけです。
+`components/picoruby-esp32/build_config/xtensa-esp-picoruby.rb`(RISC-V系のチップなら `riscv-esp-picoruby.rb`)に、1行追加するのみです。
 
 ```ruby
 conf.gem github: 'yuuu/picoruby-tcpdump'
 ```
 
 あとはWi-Fiを有効にしてビルドし、実機に書き込みます。
-gemを入れたファームウェアは起動した瞬間からキャプチャを始め、送受信したフレームは、何もしなくても `/home/capture.pcap` に書き出されていきます。
+gemを入れたファームウェアは起動した瞬間からキャプチャを始め、送受信したフレームは `/home/capture.pcap` に書き出されていきます。
 
 もちろん、Rubyから設定を変えてキャプチャし直すこともできます。
 今回は次のスクリプトで、NTPでの時刻合わせと `http://example.com` へのHTTPリクエストを記録してみました。
@@ -95,7 +95,8 @@ DNSでの名前解決、NTPのやり取り、TCPの3ウェイハンドシェイ�
 
 #### lwIPのネットワークインターフェースの関数ポインタを差し替える
 
-ESP32のWi-Fiドライバやネットワークスタック(lwIP)自体には一切手を入れていません。
+実装にあたり、ESP32のWi-Fiドライバやネットワークスタック(lwIP)自体には手を入れていません。
+
 lwIPのネットワークインターフェース(`struct netif`)は、受信時に呼ぶ `input` と、送信時に呼ぶ `linkoutput` という関数ポインタを持っています。
 これを、フレームをコピーしてから元の関数を呼ぶラッパーに差し替えるだけで、送受信の両方を捕まえています。
 
@@ -124,7 +125,7 @@ https://github.com/yuuu/picoruby-tcpdump/blob/126223ca1ad9981cfa1c76634f13ab9acc
 #### 再起動前のキャプチャを残す
 
 キャプチャを開始すると、既存の `capture.pcap` を `capture.prev.pcap` にリネームしてから新しいファイルを作ります。
-デバイスがクラッシュして再起動しても、**クラッシュ直前までのパケットが残る**ので、「通信中に落ちた」ような不具合を追いかけるときに役立ちます。
+デバイスがクラッシュして再起動しても、クラッシュ直前までのpcapファイルが残るので、「通信中に落ちた」ような不具合を調査するときに役立ちます。
 
 ### 今後の課題
 
@@ -144,13 +145,13 @@ https://github.com/yuuu/picoruby-traceviewer
 
 ### 使い方
 
-R2P2-ESP32への組み込み方はtcpdumpと同じで、build_configに1行追加するだけです。
+R2P2-ESP32への組み込み方は `picoruby-tcpdump` と同じで、build_configに1行追加するのみです。
 
 ```ruby
 conf.gem github: 'yuuu/picoruby-traceviewer'
 ```
 
-tcpdumpと同じく、記録は**起動した瞬間から常に行われます**。
+`picoruby-tcpdump` と同じく、記録は起動直後から行われます。
 タスクを使ったスクリプトを普通に動かすだけで、タスクの切り替わりが `/home/trace.bin` に記録されていきます。
 
 今回は、gemに同梱しているサンプル(`example/tasks.rb`)を実機で動かしてみました。

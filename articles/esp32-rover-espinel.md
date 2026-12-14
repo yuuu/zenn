@@ -23,9 +23,7 @@ published: false
 
 これを使えばロボット制御もRubyで行えるはず。ということで今回、SLAMローバーを開発しました。
 
-## esp32-rover とは
-
-まずはものを見てもらうほうが早いと思い、動画を公開したのでこちらをご覧ください。
+## esp32-rover
 
 ### 作ったもの
 
@@ -168,29 +166,100 @@ LiDAR（YDLIDAR X2）は送信専用なので、XIAOからはTXだけを受け�
 
 ## espinel とは
 
-### Spinel：RubyのAOTコンパイラ
+[espinel](https://github.com/yuuu/espinel) とは [Spinel](https://github.com/matz/spinel) を使ってRubyでESP32のファームウェアを開発するためのフレームワークです。
+
+https://github.com/yuuu/espinel
+
+ちなみに、読み方は「いーえすぴねる」です。
 
 ### espinelでできること
 
+espinelはRubyGemとして提供しています。
+次のようにRubyGemをインストールし、プロジェクトを作成します。
+
+```sh
+$ gem install espinel
+$ espinel new hello --example hello
+$ cd hello
+```
+
+そして、次のようにESP32-S3向けにビルドして、実機上でHello,worldプログラムを動作させられます。
+
+```sh
+$ espinel set-target esp32s3
+$ espinel build
+$ espinel flash
+$ espinel monitor
+
+1: Hello, ESP32-S3!
+2: Hello, ESP32-S3!
+3: Hello, ESP32-S3!
+ruby     ***
+spinel   **
+esp32    *
+xiao     *
+primes below 50: 2 3 5 7 11 13 17 19 23 29 31 37 41 43 47
+rescued: invalid value for Integer(): "forty-two"
+heap  [####----------------]  59.0K / 327.8K used, 264.8K free (largest block 212.0K, least free 264.8K)
+stack [##------------------]   3.9K /  32.0K used, peak   8.5K, SystemStackError at  26.0K
+gc      7.9K counted, next collection at  32.0K, 0 collections (0 full)
+spinel_main returned 0 (stack left 24056 bytes, free heap 270220 bytes)
+```
+
+動いているソースコードは次のような内容で、まさしくRubyです。
+
+```ruby:main.rb
+require "memory"
+
+class Greeter
+  def initialize(name)
+    @name = name
+  end
+
+  def greet(times)
+    times.times.map { |i| "#{i + 1}: Hello, #{@name}!" }
+  end
+end
+
+puts Greeter.new("ESP32-S3").greet(3)
+
+words = %w[ruby spinel esp32 ruby xiao spinel ruby]
+tally = words.tally.to_a.sort_by { |word, n| [-n, word] }
+tally.each { |word, n| puts "#{word.ljust(8)} #{"*" * n}" }
+
+primes = (2..50).select { |n| (2..Math.sqrt(n)).none? { |d| (n % d).zero? } }
+puts "primes below 50: #{primes.join(" ")}"
+
+begin
+  Integer("forty-two")
+rescue ArgumentError => e
+  puts "rescued: #{e.message}"
+end
+
+puts Memory.report
+```
+
 ### PicoRubyとの違い
 
-## ファームウェア
+私はPicoRubyにもコントリビュートしていますし、　[R2P2-ESP32](https://github.com/picoruby/R2P2-ESP32) というプラットフォームの開発もしているので、 それらとの違いについても言及しておきます。
+[espinel](https://github.com/yuuu/espinel) はPicoRubyを置き換えるものではありません。具体的には次のような点で異なります。
 
-### 正方形走行：ホイールオドメトリによる走行制御
+- マイコン上でRubyプログラムをコンパイルする仕組みがありません。従ってPicoRubyのようにマイコン上で　`irb` を実行するといったことはできません。
+- 現時点では複数のマイコンをカバーするプラットフォームではありません。今後の構想としてアイデアはありますが、まだ実装に至っていません。
+- mrubyやPicoRubyのエコシステムであるmrbgemを利用することもできません。
+- 上記のような利便性や柔軟性と引き換えに、省メモリ性や高速処理性を提供します。
 
-### SLAMブリッジ：Wi-Fi経由でホストと連携
+## SLAMローバーの開発
 
-### 共通コードの切り出し（ESP-IDFコンポーネントとspinパッケージ）
+ここまでがSLAMローバーのいわばベースであり、これらの上にSLAMローバーとして動作させるためのプログラミングをしていきます。
 
-## SLAM
+### 自己位置推定
 
-### ホスト側SLAM（Pure Ruby）
+### LiDARによる周囲の検知
 
-### シミュレータで先に動かす
+### PCとの通信
 
-### ローバー単体でSLAMは動くのか（slam-bench）
-
-### ローバー上で動かす（slam-standalone）
+### 実機単独でのSLAM走行
 
 ## 今後の課題
 

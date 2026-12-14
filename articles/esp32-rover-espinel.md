@@ -65,9 +65,9 @@ https://github.com/yuuu/esp32-rover
 | 三端子レギュレータ | ROHM BA50DD0T（低損失、5V 2A。モーター電源VM用） | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g130253/) |
 | キャスター | Φ12mm ボール（ホルダーは3Dプリント） | 2 | [Amazon](https://www.amazon.co.jp/dp/B00IWFMNSM) |
 
-### 3Dプリントのフレーム（FreeCADのパラメトリック設計）
+### 3Dプリントのフレーム（Rubyによるパラメトリック設計）
 
-![FreeCADで作ったフレームのモデル（青が3Dプリント部品）](/images/esp32-rover-espinel/frame.png)
+![Rubyで生成したフレームのモデル（青が3Dプリント部品）](/images/esp32-rover-espinel/frame.png)
 
 フレームはすべて3Dプリントです。直径130mmの円形デッキを3段に重ね、全高は約141mmです。
 
@@ -77,28 +77,44 @@ https://github.com/yuuu/esp32-rover
 | ミッドデッキ | メイン基板 |
 | トップデッキ | LiDAR |
 
-フレームのモデルは、GUIで描かずに FreeCAD の Python スクリプト（`cad/frame.py`）で生成しています。モデル（`frame.FCStd`）と印刷用のSTLは、このスクリプトだけから作られます。
+フレームのモデルはRubyのスクリプト（`cad/frame.rb`）で生成しています。
+印刷用のSTLはこのRubyスクリプトから生成します。
+この部分は自作のRubyGemである [freecad-rb](https://github.com/yuuu/freecad-rb) を使っています。
 
 ```sh
-freecadcmd cad/frame.py      # cad/frame.FCStd と cad/stl/*.stl を出力
-`
+cd cad && bundle install
+bundle exec ruby frame.rb      # cad/frame.FCStd と cad/stl/*.stl を出力
+```
 
 寸法はすべて、スクリプト冒頭に名前付きの定数として並べています。
 
-```python
-BODY_D = 130.0          # round deck diameter
+```ruby
+BODY_D = 130.0            # round deck diameter
 PLATE_T = 3.0
-BASE_Z = 10.0           # ground clearance of the base bottom
-AXLE_Z = WHEEL_D / 2    # axle height 30
+BASE_Z = 10.0             # ground clearance of the base bottom
+AXLE_Z = WHEEL_D / 2      # axle height 30
 ```
 
 デッキの高さなども、部品の寸法から計算で決めています。たとえばミッドデッキの高さは、電池ボックスの高さ、電池が滑り落ちないための後ろ壁、配線の逃げなどを足し合わせたものです。
 
-```python
+```ruby
 MID_Z = BASE_Z + PLATE_T + BAT_H + BAT_REAR_WALL_H + BAT_LIFT_CLR + MOTOR_CABLE_CLR   # mid deck bottom (=51)
 ```
 
-そのため、部品を変えて寸法が1つ変わっても、関係する部分が連動して変わります。テキストなので、変更の差分をgitで追いやすいのもよいところです。
+そのため、部品を変えて寸法が1つ変わっても、関係する部分が連動して変わります。
+Rubyのソースコードで管理されていることで、Claude Codeを使って編集できますし、変更の差分をgitで追いやすいです。
+
+部品の形は、箱や円柱を足し引きして組み立てます。生成した部品は `.FCStd` にまとめて保存し、印刷向きに置き直してSTLに書き出します。
+
+```ruby
+doc = FreeCAD::Document.new("RoverFrame")
+grp_p = doc.add_group("Printed")
+printed_assy.each { |name, shp| doc.add_shape(name, shp, group: grp_p) }
+doc.save(File.join(OUT_DIR, "frame.FCStd"))
+
+# STL (print orientation: flat face down)
+printed.each { |name, shp| shp.on_floor.export_stl(File.join(stl_dir, "#{name}.stl"), tolerance: 0.05, angle: ANGLE) }
+```
 
 #### 印刷する部品
 
@@ -114,13 +130,12 @@ MID_Z = BASE_Z + PLATE_T + BAT_H + BAT_REAR_WALL_H + BAT_LIFT_CLR + MOTOR_CABLE_
 | `Basket.stl` | 前方に取り付ける小物入れ |
 | `Stand.stl` | 書き込み時に車体を浮かせておく台 |
 
-デッキ間の支柱はデッキと一体で印刷し、M3のタッピングねじで留めます。ベースの底面は平らにしてあり、サポートなしで印刷できます。キャスターのボールホルダーを別部品にしてベースの下から押し当てる構造にしたのも、底面を平らに保つためです。
-
-`Stand.stl` は、ローバー本体ではなく作業用の台です。このローバーはファームウェアを書き込んだ直後に走り出すことがあるので、タイヤを浮かせた状態で書き込めるようにしています。
+デッキ間の支柱はデッキと一体で印刷し、M3のタッピングねじで留めます。
 
 #### テストピースで実物に合わせる
 
-はめあいは実際に印刷してみないと分かりません。そこで `cad/test_fit.py` で、フレームの形状から必要な部分だけを切り出した小さなテストピースを作れるようにしています。
+印刷物のはめあいは実際に印刷してみないと分かりません。
+全体を何度も印刷しなおすのは大変なので `cad/test_fit.rb` で、フレームの形状から必要な部分だけを切り出した小さなテストピースを作れるようにしています。
 
 | テストピース | 確認すること |
 | --- | --- |
@@ -130,11 +145,16 @@ MID_Z = BASE_Z + PLATE_T + BAT_H + BAT_REAR_WALL_H + BAT_LIFT_CLR + MOTOR_CABLE_
 | `TestFit_Caster` | キャスターのボールの座とねじ穴 |
 | `TestFit_Clip` | 小物入れのクリップの開口幅（数種類を並べて印刷） |
 
+たとえば `TestFit_Bore` は、ホイールと同じDカット穴のボスを、クリアランスを変えて4つ並べたものです（0.35 / 0.4 / 0.45 / 0.5mm）。
+ボスの手前にある点の数で、どのクリアランスかを見分けられるようにしています。
+
+![TestFit_Bore：クリアランス違いのDカット穴を並べたテストピース](/images/esp32-rover-espinel/testfit-bore.png)
+
 試した結果は、定数とコメントに残しています。
 
-```python
-BORE_CLR = 0.33         # D-cut bore clearance (diameter and flat). TestFit_Bore: 0.3 was tight, 0.35 was just right
-BALL_CLR = 0.4          # ball clearance in the holder (radius). 0.2 was too tight to roll
+```ruby
+BORE_CLR = 0.33           # D-cut bore clearance (diameter and flat). TestFit_Bore: 0.3 was tight, 0.35 was just right
+BALL_CLR = 0.4            # ball clearance in the holder (radius). 0.2 was too tight to roll
 ```
 
 ### メイン基板（KiCad）
@@ -151,14 +171,6 @@ https://kosakalab.booth.pm/items/8151716
 
 また、KiCadもMCP連携が可能であり、こちらのプラグインを活用しています。
 https://github.com/Orchis-ai-LLC/Konnect-EDA
-
-#### 電源
-
-電池（単3×6本）からの電源は J5 から入り、三端子レギュレータで5Vにします。
-この5Vを、モータードライバのモーター電源（VM）、XIAO ESP32-S3 の5Vピン、LiDARの3つにそのまま配っています。
-モータードライバのSTBYとエンコーダの電源には、XIAOが出力する3.3Vを使っています。
-
-#### 結線
 
 XIAO ESP32-S3 のピン割り当ては次のとおりです。
 
@@ -303,6 +315,54 @@ https://github.com/yuuu/esp32-rover/blob/main/firmware/ruby/packages/rover/lidar
 https://github.com/yuuu/esp32-rover/blob/main/firmware/ruby/slam-standalone/slam/x2_parser.rb
 
 ### SLAM走行
+
+#### SLAMの概要
+
+SLAM走行で行っていることはざっくり次の通りです。
+
+1. 自己位置推定する
+2. LiDARで取得した情報を元に地図を構築する
+3. 地図を使って自己位置を補正する
+4. ゴールまでの経路を引く
+5. 経路に沿って走る
+
+1〜5を繰り返すことで、障害物を見つけた際にもぶつかることなくゴールまで走行ができます。
+
+#### シミュレータで動作確認
+
+SLAM走行を実装するにあたり、毎回実機に書き込んで動作を確認するのは効率が悪いです。
+Claude Codeに頼りながら実装を進めていくという点でも、実機への書き込みがボトルネックになってしまいます。
+
+そこで、PC上で動くシミュレータを用意しました。
+
+https://github.com/yuuu/esp32-rover/tree/main/host/slam
+
+シミュレータは、壁で囲まれた部屋の中で仮想のローバーを走らせ、実機と同じ形式のオドメトリとLiDARのバイト列を出力します。
+オドメトリには実機と同じように誤差（タイヤごとのずれやノイズ）を乗せているので、SLAMによる補正の効果も確かめられます。
+
+```sh
+bin/rover simulate --goal 2.3,1.5   # ゴールとの間を往復させ、地図をout/map.pngに出力
+```
+
+ポイントは、SLAMの処理もファームウェアの処理も、すべてRubyで書いていることです。
+espinelで書いたファームウェアのうち、ハードウェアに触れない部分（SLAMや走行モードの制御）は、そのままCRubyで動かしてシミュレータにつなげられます。
+
+https://github.com/yuuu/esp32-rover/blob/main/firmware/ruby/slam-standalone/sim/run.rb
+
+シミュレータは実時間より速く進むので、実機に書き込まずに何度でも試せます。
+Claude Codeにも、シミュレータで試しては直すサイクルを回してもらいました。
+
+#### マルチタスクに対応する
+
+SLAM走行をESP32-S3上で動作させる際、並列処理をどのように実現するかを考える必要がありました。
+mrubyやPicoRubyだと `mruby-task` と呼ばれるmrbgemがVMの上でコンテキストを切り替える仕組みを提供しています。
+
+espinelは現状ESP32上での動作を前提としています。
+これはつまり、FreeRTOSが存在していることを前提にしてよいだろうと判断し、`Task` クラスを経由してFreeRTOS上のタスクを生成することで並列処理を実現しています。
+https://github.com/yuuu/espinel/pull/39
+
+#### 実機上で動かす
+
 
 ## 今後の課題
 

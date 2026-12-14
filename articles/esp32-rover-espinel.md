@@ -10,6 +10,8 @@ topics:
 published: false
 ---
 
+https://www.youtube.com/watch?v=UodOtrwFjfA
+
 ## はじめに
 
 「いつかRubyでロボットを作ってみたい」
@@ -33,7 +35,7 @@ https://github.com/yuuu/esp32-rover
 
 このリポジトリにはハードウェアおよびソフトウェア(ファームウェア)の両方が含まれています。
 フレームはCADデータとして公開しており、お手元の3Dプリンタで印刷が可能です。
-基板はKiCADのプロジェクトで、[JLCPCB](https://jlcpcb.com/jp) 等へ発注することで、製造できます。
+基板はKiCadのプロジェクトで、[JLCPCB](https://jlcpcb.com/jp) 等へ発注することで、製造できます。
 
 もちろん、ファームウェアもお手元のPCでビルド・書き込みできます。
 
@@ -139,11 +141,22 @@ BALL_CLR = 0.4          # ball clearance in the holder (radius). 0.2 was too tig
 
 ![KiCadで設計したメイン基板（3Dビューア）](/images/esp32-rover-espinel/pcb.png)
 
-マイコン、モータードライバ、電源をまとめたメイン基板を KiCad で設計しました。60×60mmの2層基板で、部品はすべてスルーホールです。四隅のM3穴は50mmピッチで、ミッドデッキに固定します。
+マイコン、モータードライバ、電源をまとめたメイン基板を KiCad で設計しました。
+60×60mmの2層基板で、部品はすべてスルーホールです。四隅のM3穴は50mmピッチで、ミッドデッキに固定します。
+
+基板を自作したのは今回が初めてです。
+入門にあたりこちらの本を参考にさせていただきました。
+
+https://kosakalab.booth.pm/items/8151716
+
+また、KiCadもMCP連携が可能であり、こちらのプラグインを活用しています。
+https://github.com/Orchis-ai-LLC/Konnect-EDA
 
 #### 電源
 
-電池（単3×6本）からの電源は J5 から入り、三端子レギュレータで5Vにします。この5Vを、モータードライバのモーター電源（VM）、XIAO ESP32-S3 の5Vピン、LiDARの3つにそのまま配っています。モータードライバのSTBYとエンコーダの電源には、XIAOが出力する3.3Vを使っています。
+電池（単3×6本）からの電源は J5 から入り、三端子レギュレータで5Vにします。
+この5Vを、モータードライバのモーター電源（VM）、XIAO ESP32-S3 の5Vピン、LiDARの3つにそのまま配っています。
+モータードライバのSTBYとエンコーダの電源には、XIAOが出力する3.3Vを使っています。
 
 #### 結線
 
@@ -158,15 +171,18 @@ XIAO ESP32-S3 のピン割り当ては次のとおりです。
 | D7 | GPIO44 | LiDARのTX（J6） |
 | D10 | GPIO9 | LiDARのM_CTR（J6） |
 
-モータードライバは MODE を GND につないで IN/IN モードで使い、STBY は3.3Vに固定しています。IN/IN モードでは、2本の入力ピンにPWMを入れることで正転・逆転・ブレーキを切り替えられます。
+モータードライバは MODE を GND につないで IN/IN モードで使い、STBY は3.3Vに固定しています。
+IN/IN モードでは、2本の入力ピンにPWMを入れることで正転・逆転・ブレーキを切り替えられます。
 
-モーター用のねじ端子（J1, J3）は3極で、モーター出力2本に加えて、エンコーダ用の3.3Vも出しています。エンコーダのA相・B相とGNDは、もう一方の端子（J2, J4）でつなぎます。
+モーター用のねじ端子（J1, J3）は3極で、モーター出力2本に加えて、エンコーダ用の3.3Vも出しています。
+エンコーダのA相・B相とGNDは、もう一方の端子（J2, J4）でつなぎます。
 
-LiDAR（YDLIDAR X2）は送信専用なので、XIAOからはTXだけを受けています。M_CTR（モーターの回転速度制御）はXIAOにつないであるものの、今は入力のままにして X2 の既定の回転速度で使っています。
+LiDAR(YDLIDAR X2)は送信専用なので、XIAOからはTXだけを受けています。
+M_CTRはXIAOに接続しているものの入力のままとしており、既定の回転速度で使っています。
 
-## espinel とは
+## ファームウェアのプラットフォーム - espinel
 
-[espinel](https://github.com/yuuu/espinel) とは [Spinel](https://github.com/matz/spinel) を使ってRubyでESP32のファームウェアを開発するためのフレームワークです。
+[espinel](https://github.com/yuuu/espinel) とは [Spinel](https://github.com/matz/spinel) を使ってRubyでESP32のファームウェアを開発するため、私が開発したプラットフォームです。
 
 https://github.com/yuuu/espinel
 
@@ -251,15 +267,42 @@ puts Memory.report
 
 ## SLAMローバーの開発
 
-ここまでがSLAMローバーのいわばベースであり、これらの上にSLAMローバーとして動作させるためのプログラミングをしていきます。
+ここまでがSLAMローバーのいわばベースであり、これらの上にSLAMローバーとして動作させるためのプログラミングをしていきました。
 
 ### 自己位置推定
 
+まずはモーターのエンコーダ値を読み取ることで、ローバーが自分の向いている方向や進んだ距離を把握できる状態にします。
+エンコーダの読み取りは、ESP32-S3に搭載されている [Pulse Counter](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/peripherals/pcnt.html) というモジュールを活用しています。
+
+このモジュールをRubyのクラスとして使えるよう、spinパッケージを作成しました。
+
+https://github.com/yuuu/espinel/tree/main/packages/pulse_counter
+
+`PluseCounter` クラスによりモーターの回転数が取得でき、これを活用して方向や進んだ距離を計算しています。
+このあたりのソースコードがその処理をしています。
+
+https://github.com/yuuu/esp32-rover/blob/ba70a388404c83129fba7f128500bf7b1b5b3893/firmware/ruby/packages/rover/drive.rb#L57-L64
+
+一昔前は自己位置推定を正確に行うためのチューニングはそれなりに大変でした。
+今ではCADデータを読み込ませつつ、Claude Codeに実装させることができ、非常に楽でした。
+
 ### LiDARによる周囲の検知
 
-### PCとの通信
+自己位置の推定ができたら、次は周囲の状況を検知できるようにします。
+周囲の検知にはLiDARを使用します。
+LiDARはUARTで接続されているため、まずはUARTのspinパッケージを作成しました。
 
-### 実機単独でのSLAM走行
+https://github.com/yuuu/espinel/tree/main/packages/uart
+
+`UART` クラスによりUART通信できるようになったので、これをラップする形で　`Lidar` クラスを実装しています。
+
+https://github.com/yuuu/esp32-rover/blob/main/firmware/ruby/packages/rover/lidar.rb
+
+この `Lidar` クラスで受信したバイト列をそのまま `X2Parser` クラスに渡して解析しています。
+
+https://github.com/yuuu/esp32-rover/blob/main/firmware/ruby/slam-standalone/slam/x2_parser.rb
+
+### SLAM走行
 
 ## 今後の課題
 

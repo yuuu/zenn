@@ -291,12 +291,14 @@ LiDARはUARTで接続しているので、まずはUARTのspinパッケージを
 https://github.com/yuuu/espinel/tree/main/packages/uart
 
 `UART` クラスでUART通信ができるようになったので、これをラップする形で `Lidar` クラスを実装しています。
+UARTに届いた分だけを、待たずに読み込みます。
 
-https://github.com/yuuu/esp32-rover/blob/main/firmware/ruby/packages/rover/lidar.rb
+https://github.com/yuuu/esp32-rover/blob/ba70a388404c83129fba7f128500bf7b1b5b3893/firmware/ruby/packages/rover/lidar.rb#L19-L26
 
 `Lidar` クラスで受信したバイト列は、そのまま `X2Parser` クラスに渡して解析しています。
+ヘッダ `0xAA 0x55` を探して、1パケットずつ切り出しています。
 
-https://github.com/yuuu/esp32-rover/blob/main/firmware/ruby/slam-standalone/slam/x2_parser.rb
+https://github.com/yuuu/esp32-rover/blob/ba70a388404c83129fba7f128500bf7b1b5b3893/firmware/ruby/slam-standalone/slam/x2_parser.rb#L85-L113
 
 ### SLAM走行
 
@@ -383,7 +385,7 @@ class Scan
   def initialize(xs, ys, guess)
 ```
 
-https://github.com/yuuu/esp32-rover/blob/main/firmware/ruby/slam-standalone/slam/int_slam.rb
+@[card](https://github.com/yuuu/esp32-rover/blob/ba70a388404c83129fba7f128500bf7b1b5b3893/firmware/ruby/slam-standalone/slam/int_slam.rb)
 
 1回のスキャン照合にかかる時間は、次のように縮みました。
 

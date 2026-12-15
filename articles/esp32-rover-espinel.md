@@ -12,6 +12,10 @@ published_at: "2026-12-16 06:15"
 publication_name: "fusic"
 ---
 
+:::message
+この記事は[Ruby Advent Calendar 2026](https://qiita.com/advent-calendar/2026/ruby)の16目の記事です。
+:::
+
 https://www.youtube.com/watch?v=UodOtrwFjfA
 
 ## はじめに

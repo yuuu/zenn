@@ -22,7 +22,7 @@ https://www.youtube.com/watch?v=UodOtrwFjfA
 しかし、Rubyという言語はCやRustに比べるとどうしてもリアルタイム性という観点で不利です。
 この点は、ロボット制御はもちろん、組込みシステムのプログラミング全般においてRubyを使う際の課題として常に立ちはだかっています。
 
-そんな中、 [RubyKaigi 2026](https://rubykaigi.org/2026/) の [Matz Keynote](https://rubykaigi.org/2026/presentations/yukihiro_matz.html) で [Spinel](https://github.com/matz/spinel) が発表されました。
+そんな中、[RubyKaigi 2026](https://rubykaigi.org/2026/) の [Matz Keynote](https://rubykaigi.org/2026/presentations/yukihiro_matz.html) で [Spinel](https://github.com/matz/spinel) が発表されました。
 SpinelはRubyで書かれたプログラムをC言語に変換するAOTコンパイラです。
 
 これを使えばロボット制御もRubyで行えるはず、ということで今回SLAMローバーを開発しました。
@@ -34,7 +34,7 @@ SpinelはRubyで書かれたプログラムをC言語に変換するAOTコンパ
 
 https://github.com/yuuu/esp32-rover
 
-このリポジトリには、ハードウェアとソフトウェア（ファームウェア）の両方が含まれています。
+このリポジトリには、次のものが含まれています。
 
 - フレーム：CADデータを公開しているので、お手元の3Dプリンタで印刷できます
 - 基板：KiCadのプロジェクトなので、[JLCPCB](https://jlcpcb.com/jp) などへ発注して製造できます
@@ -49,7 +49,7 @@ https://github.com/yuuu/esp32-rover
 | マイコン | Seeed Studio XIAO ESP32-S3 | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g118078/) |
 | モータードライバ | 東芝 TC78H653FTG（IN/INモードで使用） | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g114746/) |
 | モーター | MERCURY MG12A06E-060310-50（6V、ギア比1:50、7PPRエンコーダ付き） | 2 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g130984/) |
-| タイヤ | FEETECH FS90R-W のゴムタイヤ（Φ60、ホイールは3Dプリント） | 2 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g113207/) |
+| タイヤ | FEETECH FS90R-W のゴムタイヤ（Φ60mm、ホイールは3Dプリント） | 2 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g113207/) |
 | LiDAR | YDLIDAR X2 | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g117302/) |
 | 電池ボックス | COMF BH-363-1B（単3×6本） | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g110611/) |
 | 三端子レギュレータ | ROHM BA50DD0T（低損失、5V 2A。モーター電源VM用） | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g130253/) |
@@ -99,7 +99,7 @@ Rubyのソースコードなので、Claude Codeで編集できますし、変�
 | `Top_Deck.stl` | トップデッキ |
 | `Wheel_x2.stl` | ホイール（FS90R-W のゴムタイヤをはめる） |
 | `Caster_x2.stl` | キャスターのボールホルダー |
-| `Basket.stl` | 前方に取り付ける小物入れ |
+| `Basket.stl` | 前方に取り付けるカゴ |
 | `Stand.stl` | 書き込み時に車体を浮かせておく台 |
 
 デッキ間の支柱はデッキと一体で印刷し、M3のタッピングねじで留めます。
@@ -116,7 +116,7 @@ Rubyのソースコードなので、Claude Codeで編集できますし、変�
 | `TestFit_LiDAR` | LiDARの脚の位置と穴 |
 | `TestFit_Bore` | ホイールのDカット穴のクリアランス（数種類を並べて印刷） |
 | `TestFit_Caster` | キャスターのボールの座とねじ穴 |
-| `TestFit_Clip` | 小物入れのクリップの開口幅（数種類を並べて印刷） |
+| `TestFit_Clip` | カゴのクリップの開口幅（数種類を並べて印刷） |
 
 たとえば `TestFit_Bore` は、ホイールと同じDカット穴のボスを、クリアランスを変えて4つ並べたものです（0.35 / 0.4 / 0.45 / 0.5mm）。
 ボスの手前にある点の数で、どのクリアランスかを見分けられるようにしています。
@@ -371,8 +371,7 @@ bin/rover simulate --goal 2.3,1.5   # ゴールとの間を往復させ、地図
 
 対策として、まずはESP32-S3上でSLAMの処理時間を計測する[ベンチマーク](https://github.com/yuuu/esp32-rover/tree/main/firmware/ruby/slam-bench)を作り、どこが遅いのかを調べました。
 
-その結果をもとに、主に次の3つの手を打っています。
-1回のスキャン照合にかかる時間は、次のように縮みました。
+その結果をもとに主に3つの手を打ち、1回のスキャン照合にかかる時間を次のように縮めました。
 
 | 手 | 内容 | 照合時間 |
 | --- | --- | ---: |
@@ -405,7 +404,7 @@ LiDARは約120msで1回転します。照合と地図の更新を合わせても
 | 課題 | 現状 | 今後 |
 | --- | --- | --- |
 | 電源スイッチがない | 設計上の不備で、遊び終わるたびに電池を外す必要があり面倒 | 電源スイッチを付ける |
-| 基板が大きい | 初めての基板で勝手がわからず、かなりゆとりがある | 半分くらいのサイズにできそう |
+| 基板が大きい | 初めての基板で勝手が分からず、かなりゆとりがある | 半分くらいのサイズにできそう |
 | GCの影響を計測できていない | Spinelでも内部で定期的にGCが動く。走行中にGCを感じる場面はない | リアルタイム性の観点で影響度合いを計測する |
 
 ## まとめ

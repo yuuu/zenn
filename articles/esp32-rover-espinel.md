@@ -8,7 +8,7 @@ topics:
   - SLAM
   - Spinel
 published: true
-published_at: "2026-12-16 07:00"
+published_at: "2026-12-16 06:15"
 publication_name: "fusic"
 ---
 

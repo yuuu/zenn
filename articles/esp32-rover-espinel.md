@@ -1,5 +1,5 @@
 ---
-title: "Spinelでロボットを作る：ESP32向けプラットフォーム「espinel」とSLAMローバー"
+title: "Spinelでロボット制御：ESP32向けプラットフォーム「espinel」とSLAMローバー開発"
 emoji: "🤖"
 type: "tech" # tech: 技術記事 / idea: アイデア
 topics:
@@ -28,6 +28,7 @@ SpinelはRubyで書かれたプログラムをC言語に変換するAOTコンパ
 ## esp32-rover
 
 冒頭の動画のように、障害物を回避しながら、あらかじめ設定したゴールに向かって自動で走るローバーです。
+ハードウェアもファームウェアも、すべて次のリポジトリで公開しています。
 
 https://github.com/yuuu/esp32-rover
 
@@ -164,9 +165,7 @@ M_CTR（回転速度の制御）もXIAOにつないでいますが、今は使�
 
 https://kosakalab.booth.pm/items/8151716
 
-また、KiCadはMCPでAIと連携することもでき、こちらのプラグインを活用しました。
-
-https://github.com/Orchis-ai-LLC/Konnect-EDA
+また、KiCadはMCPでAIと連携することもでき、[Konnect-EDA](https://github.com/Orchis-ai-LLC/Konnect-EDA) というプラグインを活用しました。
 
 ## ファームウェア
 
@@ -175,6 +174,7 @@ https://github.com/Orchis-ai-LLC/Konnect-EDA
 ファームウェアは、私が開発した espinel というプラットフォームの上で動かしています。
 espinelは、[Spinel](https://github.com/matz/spinel) を使ってESP32のファームウェアをRubyで開発するためのプラットフォームです。
 ESP-IDF上で動くランタイムとライブラリ、ビルドや書き込みを行うCLIをまとめて提供しています。
+espinelのソースコードは次のリポジトリで公開しています。
 
 https://github.com/yuuu/espinel
 
@@ -270,9 +270,7 @@ espinelはPicoRubyを置き換えるものではありません。具体的に�
 まずはモーターのエンコーダ値を読み取ることで、ローバーが自分の向いている方向や進んだ距離を把握できる状態にします。
 エンコーダの読み取りは、ESP32-S3に搭載されている [Pulse Counter](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/peripherals/pcnt.html) というモジュールを活用しています。
 
-このモジュールをRubyのクラスとして使えるよう、spinパッケージを作成しました。
-
-https://github.com/yuuu/espinel/tree/main/packages/pulse_counter
+このモジュールをRubyのクラスとして使えるよう、[pulse_counter](https://github.com/yuuu/espinel/tree/main/packages/pulse_counter) というspinパッケージを作成しました。
 
 `PulseCounter` クラスでモーターの回転数を取得し、そこから向いている方向と進んだ距離を計算しています。
 該当するソースコードはこのあたりです。
@@ -286,9 +284,7 @@ https://github.com/yuuu/esp32-rover/blob/ba70a388404c83129fba7f128500bf7b1b5b389
 
 自己位置の推定ができたら、次は周囲の状況を検知できるようにします。
 周囲の検知にはLiDARを使います。
-LiDARはUARTで接続しているので、まずはUARTのspinパッケージを作成しました。
-
-https://github.com/yuuu/espinel/tree/main/packages/uart
+LiDARはUARTで接続しているので、まずはUARTのspinパッケージ [uart](https://github.com/yuuu/espinel/tree/main/packages/uart) を作成しました。
 
 `UART` クラスでUART通信ができるようになったので、これをラップする形で `Lidar` クラスを実装しています。
 UARTに届いた分だけを、待たずに読み込みます。
@@ -315,8 +311,6 @@ SLAM走行で行っていることは、ざっくり次のとおりです。
 1〜5を繰り返すことで、途中で障害物を見つけても、ぶつかることなくゴールまで走れます。
 
 実際に生成した地図がこちらです。
-黒が壁などの障害物、白が通れる床です。
-赤い線はエンコーダの値だけで推定した軌跡、青い線はSLAMで補正した軌跡で、緑がスタート、橙がゴールです。
 
 ![SLAMで生成した地図](/images/esp32-rover-espinel/slam-map.png)
 
@@ -326,22 +320,20 @@ SLAMで補正した軌跡（青）は、地図と照らし合わせて自己位�
 #### マルチタスクに対応する
 
 SLAM走行をESP32-S3上で動かすには、車輪の制御とSLAMの処理を並列に実行する必要があります。
-mrubyやPicoRubyでは、`mruby-task` というmrbgemが、VMの上でコンテキストを切り替える仕組みを提供しています。
+espinelは今のところESP32でしか動かず、ESP32であればFreeRTOSが必ずあるので、それを前提にしてよいと判断しました（[yuuu/espinel#39](https://github.com/yuuu/espinel/pull/39)）。
 
-一方、espinelは今のところESP32でしか動きません。
-ESP32であればFreeRTOSが必ずあるので、それを前提にしてよいと判断しました。
-そこで、`Task` クラスからFreeRTOSのタスクを生成して、並列処理を実現しています。
-
-https://github.com/yuuu/espinel/pull/39
+| | mruby / PicoRuby | espinel |
+| --- | --- | --- |
+| 仕組み | `mruby-task`（mrbgem） | `Task` クラス |
+| 並列化の方法 | VMの上でコンテキストを切り替える | FreeRTOSのタスクを生成する |
+| 前提 | 特定のOSに依存しない | ESP32（FreeRTOSあり） |
 
 #### 工夫した点: シミュレータで動作確認
 
 SLAM走行を実装するにあたり、毎回実機に書き込んで動作を確認するのは効率が悪いです。
 Claude Codeに頼りながら実装を進めるうえでも、実機への書き込みがボトルネックになってしまいます。
 
-そこで、PC上で動くシミュレータを用意しました。
-
-https://github.com/yuuu/esp32-rover/tree/main/host/slam
+そこで、PC上で動く[シミュレータ](https://github.com/yuuu/esp32-rover/tree/main/host/slam)を用意しました。
 
 シミュレータは、壁で囲まれた部屋の中で仮想のローバーを走らせ、実機と同じ形式のオドメトリとLiDARのバイト列を出力します。
 オドメトリには実機と同じように誤差（タイヤごとのずれやノイズ）を乗せているので、SLAMによる補正の効果も確かめられます。
@@ -355,26 +347,19 @@ bin/rover simulate --goal 2.3,1.5   # ゴールとの間を往復させ、地図
 シミュレータと実機のもっとも大きな違いはCPUの処理性能です。
 シミュレータでは問題なく動作していても、ESP32-S3上だと処理が間に合わないという問題が発生しました。
 
-対策として、まずはESP32-S3上でSLAMの処理時間を計測するベンチマークを作り、どこが遅いのかを調べました。
-
-https://github.com/yuuu/esp32-rover/tree/main/firmware/ruby/slam-bench
+対策として、まずはESP32-S3上でSLAMの処理時間を計測する[ベンチマーク](https://github.com/yuuu/esp32-rover/tree/main/firmware/ruby/slam-bench)を作り、どこが遅いのかを調べました。
 
 その結果をもとに、主に次の3つの手を打っています。
+1回のスキャン照合にかかる時間は、次のように縮みました。
 
-**1. 浮動小数点数（Float）を極力使わず、整数（Integer）で計算する**
+| 手 | 内容 | 照合時間 |
+| --- | --- | ---: |
+| （対策前） | PC向けの実装そのまま（Float） | 2650ms |
+| 1. Integerで計算する | ESP32-S3のFPUは単精度のみで、RubyのFloat（倍精度）はソフトウェアで計算される（積和で約620ns）。点ごとの計算をすべてInteger（数ns）に置き換えた | 345ms |
+| 2. インラインRBSで型を明示する | Spinelは型を推論できないと値を汎用的な形で扱うため遅い。`#:` コメントで型を書き、効率のよいコードを生成させた | 139ms |
+| 3. データ構造を単純にする | 点群を「座標の組の配列」ではなく「x座標の配列」と「y座標の配列」に分け、地図をバイト列で持った | **58ms** |
 
-ESP32-S3のFPUは単精度のみで、RubyのFloat（倍精度）はソフトウェアで計算されます。
-Floatの積和が約620nsかかるのに対し、Integerの演算は数ns程度です。
-そこで、点ごとに行う計算はすべてIntegerに置き換えました。
-
-**2. インラインRBSで型を明示する**
-
-Spinelは型を推論できないと、値を汎用的な形で扱うため遅くなります。
-`#:` コメントで型を書いておくと、Spinelが型を把握して効率のよいコードを生成してくれます。
-
-**3. データ構造を単純にする**
-
-スキャンの点群を「座標の組の配列」ではなく「x座標の配列」と「y座標の配列」に分けたり、地図をバイト列で持ったりして、Spinelが扱いやすい形にしました。
+2と3を適用した `Scan` クラスは次のとおりです。
 
 ```ruby
 class Scan
@@ -385,16 +370,7 @@ class Scan
   def initialize(xs, ys, guess)
 ```
 
-@[card](https://github.com/yuuu/esp32-rover/blob/ba70a388404c83129fba7f128500bf7b1b5b3893/firmware/ruby/slam-standalone/slam/int_slam.rb)
-
-1回のスキャン照合にかかる時間は、次のように縮みました。
-
-| 実装 | 照合時間 |
-| --- | ---: |
-| PC向けの実装そのまま（Float） | 2650ms |
-| Integerに置き換え（型注釈なし） | 345ms |
-| インラインRBSで型を明示 | 139ms |
-| データ構造を単純化 | **58ms** |
+SLAMの処理全体は [int_slam.rb](https://github.com/yuuu/esp32-rover/blob/ba70a388404c83129fba7f128500bf7b1b5b3893/firmware/ruby/slam-standalone/slam/int_slam.rb) にあります。
 
 LiDARは約120msで1回転します。照合と地図の更新を合わせても、1回転ぶんの処理が次の回転までに終わるようになりました。
 さらに、SLAMの処理はもう片方のコアのタスクで動かしているため、10ms周期の車輪の制御も遅れずに回せています。
@@ -404,15 +380,11 @@ LiDARは約120msで1回転します。照合と地図の更新を合わせても
 当初の目標であったSLAM走行は実現できました。
 現時点で次のような点が課題と感じています。
 
-- 電源スイッチがない
-    - シンプルに設計上の不備なのですが、このローバーには電源スイッチがありません
-    - 遊び終わったら毎回電池を外す必要があるのでかなり面倒に感じています
-- 基板が大きい
-    - 初めて作った基板なので勝手がわからなかったというのもありますが、かなりゆとりがあると感じています
-    - 頑張れば半分くらいのサイズにはできそうです
-- GCの影響を計測できていない
-    - Spinelにおいても内部で定期的にGCが動作しています
-    - 現状、ロボットが走行している最中にGCが動いたと感じる場面はないですが、リアルタイム性という観点では影響度合いをきちんと計測しておきたいところです
+| 課題 | 現状 | 今後 |
+| --- | --- | --- |
+| 電源スイッチがない | 設計上の不備で、遊び終わるたびに電池を外す必要があり面倒 | 電源スイッチを付ける |
+| 基板が大きい | 初めての基板で勝手がわからず、かなりゆとりがある | 半分くらいのサイズにできそう |
+| GCの影響を計測できていない | Spinelでも内部で定期的にGCが動く。走行中にGCを感じる場面はない | リアルタイム性の観点で影響度合いを計測する |
 
 ## まとめ
 
@@ -422,3 +394,10 @@ AIが十分に賢くなれば、エンジニアがコードを読んで理解す
 
 紙面の都合上、説明を割愛した部分も多々ありますが、Spinelを使ってSLAMローバーを制御するまでの流れは以上のとおりです。
 みなさんが、Rubyを使ってロボットを開発する際の参考になれば幸いです。
+
+esp32-rover と espinel はどちらもGitHubで公開しています。
+試してみた感想やIssue、Starをいただけると励みになります。
+
+https://github.com/yuuu/esp32-rover
+
+https://github.com/yuuu/espinel

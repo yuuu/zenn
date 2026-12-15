@@ -7,7 +7,9 @@ topics:
   - ESP32
   - SLAM
   - Spinel
-published: false
+published: true
+published_at: "2026-12-16 07:00"
+publication_name: "fusic"
 ---
 
 https://www.youtube.com/watch?v=UodOtrwFjfA
@@ -264,6 +266,8 @@ espinelはPicoRubyを置き換えるものではありません。具体的に�
 
 ここまでがSLAMローバーの土台です。
 ここからは、この土台の上でSLAMローバーとして動かすためのプログラムを作っていきます。
+
+![組み上げたesp32-rover（上部がLiDAR、前方がカゴ）](/images/esp32-rover-espinel/rover.jpg)
 
 ### 自己位置推定
 

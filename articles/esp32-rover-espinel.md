@@ -1,5 +1,5 @@
 ---
-title: "ESP32とRubyで動くSLAMローバー「esp32-rover」を作った"
+title: "ESP32とRubyで動くSLAMローバーロボット「esp32-rover」を作った"
 emoji: "🤖"
 type: "tech" # tech: 技術記事 / idea: アイデア
 topics:
@@ -27,8 +27,6 @@ https://www.youtube.com/watch?v=UodOtrwFjfA
 
 ## esp32-rover
 
-### 作ったもの
-
 動画のように障害物を回避しながら、予め設定したゴールに向かって自動運転するローバーを作りました。
 
 https://github.com/yuuu/esp32-rover
@@ -39,18 +37,7 @@ https://github.com/yuuu/esp32-rover
 
 もちろん、ファームウェアもお手元のPCでビルド・書き込みできます。
 
-### 現在のステータス
-
-動画のようなSLAM(Simultaneous Localization and Mapping)走行を実現しています。
-
-このローバーは上部に搭載された青い部品(LiDAR)で周囲の障害物を検知し、地図情報を構成しています。
-また、モーターに取り付けられたエンコーダにより回転数を取得し、自分の向いている方向や進んだ距離を推定しています。
-
-これらの情報を使いながら、障害物にぶつからないようにゴールを目指して走行します。
-
-## ハードウェア
-
-### 部品構成
+## 部品構成
 
 主な部品は以下のとおりです。
 
@@ -65,17 +52,11 @@ https://github.com/yuuu/esp32-rover
 | 三端子レギュレータ | ROHM BA50DD0T（低損失、5V 2A。モーター電源VM用） | 1 | [秋月電子通商](https://akizukidenshi.com/catalog/g/g130253/) |
 | キャスター | Φ12mm ボール（ホルダーは3Dプリント） | 2 | [Amazon](https://www.amazon.co.jp/dp/B00IWFMNSM) |
 
-### 3Dプリントのフレーム（Rubyによるパラメトリック設計）
+## フレーム
 
 ![Rubyで生成したフレームのモデル（青が3Dプリント部品）](/images/esp32-rover-espinel/frame.png)
 
-フレームはすべて3Dプリントです。直径130mmの円形デッキを3段に重ね、全高は約141mmです。
-
-| 段 | 載せているもの |
-| --- | --- |
-| ベース | モーター、電池ボックス、キャスター |
-| ミッドデッキ | メイン基板 |
-| トップデッキ | LiDAR |
+フレームはすべて3Dプリントです。直径130mmの円形デッキを3段に重ね、高さ約141mmです。
 
 フレームのモデルはRubyのスクリプト（`cad/frame.rb`）で生成しています。
 印刷用のSTLはこのRubyスクリプトから生成します。
@@ -104,21 +85,10 @@ MID_Z = BASE_Z + PLATE_T + BAT_H + BAT_REAR_WALL_H + BAT_LIFT_CLR + MOTOR_CABLE_
 そのため、部品を変えて寸法が1つ変わっても、関係する部分が連動して変わります。
 Rubyのソースコードで管理されていることで、Claude Codeを使って編集できますし、変更の差分をgitで追いやすいです。
 
-部品の形は、箱や円柱を足し引きして組み立てます。生成した部品は `.FCStd` にまとめて保存し、印刷向きに置き直してSTLに書き出します。
+### 印刷する部品
 
-```ruby
-doc = FreeCAD::Document.new("RoverFrame")
-grp_p = doc.add_group("Printed")
-printed_assy.each { |name, shp| doc.add_shape(name, shp, group: grp_p) }
-doc.save(File.join(OUT_DIR, "frame.FCStd"))
-
-# STL (print orientation: flat face down)
-printed.each { |name, shp| shp.on_floor.export_stl(File.join(stl_dir, "#{name}.stl"), tolerance: 0.05, angle: ANGLE) }
-```
-
-#### 印刷する部品
-
-`cad/stl/` には次のSTLが出力されます。どれも、平らな面を下にした印刷向きで出力しています。
+`cad/stl/` には次のSTLが出力されます。
+どの部品も平らな面を下にした印刷向きで出力しています。
 
 | ファイル | 内容 |
 | --- | --- |
@@ -132,7 +102,7 @@ printed.each { |name, shp| shp.on_floor.export_stl(File.join(stl_dir, "#{name}.s
 
 デッキ間の支柱はデッキと一体で印刷し、M3のタッピングねじで留めます。
 
-#### テストピースで実物に合わせる
+### 工夫した点: テストピースで寸法調整
 
 印刷物のはめあいは実際に印刷してみないと分かりません。
 全体を何度も印刷しなおすのは大変なので `cad/test_fit.rb` で、フレームの形状から必要な部分だけを切り出した小さなテストピースを作れるようにしています。
@@ -157,20 +127,15 @@ BORE_CLR = 0.33           # D-cut bore clearance (diameter and flat). TestFit_Bo
 BALL_CLR = 0.4            # ball clearance in the holder (radius). 0.2 was too tight to roll
 ```
 
-### メイン基板（KiCad）
+## 基板
 
 ![KiCadで設計したメイン基板（3Dビューア）](/images/esp32-rover-espinel/pcb.png)
 
 マイコン、モータードライバ、電源をまとめたメイン基板を KiCad で設計しました。
-60×60mmの2層基板で、部品はすべてスルーホールです。四隅のM3穴は50mmピッチで、ミッドデッキに固定します。
+60×60mmの2層基板で、部品はすべてスルーホールです。
+四隅のM3穴は50mmピッチで、ミッドデッキに固定します。
 
-基板を自作したのは今回が初めてです。
-入門にあたりこちらの本を参考にさせていただきました。
-
-https://kosakalab.booth.pm/items/8151716
-
-また、KiCadもMCP連携が可能であり、こちらのプラグインを活用しています。
-https://github.com/Orchis-ai-LLC/Konnect-EDA
+### ピン割り当て
 
 XIAO ESP32-S3 のピン割り当ては次のとおりです。
 
@@ -192,7 +157,19 @@ IN/IN モードでは、2本の入力ピンにPWMを入れることで正転・�
 LiDAR(YDLIDAR X2)は送信専用なので、XIAOからはTXだけを受けています。
 M_CTRはXIAOに接続しているものの入力のままとしており、既定の回転速度で使っています。
 
-## ファームウェアのプラットフォーム - espinel
+### 参考書籍
+
+基板を自作したのは今回が初めてです。
+入門にあたりこちらの本を参考にさせていただきました。
+
+https://kosakalab.booth.pm/items/8151716
+
+また、KiCadもMCP連携が可能であり、こちらのプラグインを活用しています。
+https://github.com/Orchis-ai-LLC/Konnect-EDA
+
+## ファームウェア
+
+### プラットフォーム
 
 [espinel](https://github.com/yuuu/espinel) とは [Spinel](https://github.com/matz/spinel) を使ってRubyでESP32のファームウェアを開発するため、私が開発したプラットフォームです。
 
@@ -328,7 +305,16 @@ SLAM走行で行っていることはざっくり次の通りです。
 
 1〜5を繰り返すことで、障害物を見つけた際にもぶつかることなくゴールまで走行ができます。
 
-#### シミュレータで動作確認
+#### マルチタスクに対応する
+
+SLAM走行をESP32-S3上で動作させる際、並列処理をどのように実現するかを考える必要がありました。
+mrubyやPicoRubyだと `mruby-task` と呼ばれるmrbgemがVMの上でコンテキストを切り替える仕組みを提供しています。
+
+espinelは現状ESP32上での動作を前提としています。
+ESP32でしか動かさない前提であればFreeRTOSが存在していることを前提にしてよいだろうと判断し、`Task` クラスを経由してFreeRTOS上のタスクを生成することで並列処理を実現しています。
+https://github.com/yuuu/espinel/pull/39
+
+#### 工夫した点: シミュレータで動作確認
 
 SLAM走行を実装するにあたり、毎回実機に書き込んで動作を確認するのは効率が悪いです。
 Claude Codeに頼りながら実装を進めていくという点でも、実機への書き込みがボトルネックになってしまいます。
@@ -344,26 +330,68 @@ https://github.com/yuuu/esp32-rover/tree/main/host/slam
 bin/rover simulate --goal 2.3,1.5   # ゴールとの間を往復させ、地図をout/map.pngに出力
 ```
 
-ポイントは、SLAMの処理もファームウェアの処理も、すべてRubyで書いていることです。
-espinelで書いたファームウェアのうち、ハードウェアに触れない部分（SLAMや走行モードの制御）は、そのままCRubyで動かしてシミュレータにつなげられます。
-
-https://github.com/yuuu/esp32-rover/blob/main/firmware/ruby/slam-standalone/sim/run.rb
-
-シミュレータは実時間より速く進むので、実機に書き込まずに何度でも試せます。
-Claude Codeにも、シミュレータで試しては直すサイクルを回してもらいました。
-
-#### マルチタスクに対応する
-
-SLAM走行をESP32-S3上で動作させる際、並列処理をどのように実現するかを考える必要がありました。
-mrubyやPicoRubyだと `mruby-task` と呼ばれるmrbgemがVMの上でコンテキストを切り替える仕組みを提供しています。
-
-espinelは現状ESP32上での動作を前提としています。
-これはつまり、FreeRTOSが存在していることを前提にしてよいだろうと判断し、`Task` クラスを経由してFreeRTOS上のタスクを生成することで並列処理を実現しています。
-https://github.com/yuuu/espinel/pull/39
-
 #### 実機上で動かす
 
+シミュレータと実機のもっとも大きな違いはCPUの処理性能です。
+シミュレータでは問題なく動作していても、ESP32-S3上だと処理が間に合わないという問題が発生しました。
+
+対策として、まずはESP32-S3上でSLAMの処理時間を計測するベンチマークを作り、どこが遅いのかを調べました。
+
+https://github.com/yuuu/esp32-rover/tree/main/firmware/ruby/slam-bench
+
+その結果をもとに、主に次の3つの手を打っています。
+
+1. 浮動小数点数(Float)を極力使わず整数(Integer)で計算する
+   ESP32-S3のFPUは単精度のみで、RubyのFloat（倍精度）はソフトウェアで計算されます。
+   Floatの積和が約620nsかかるのに対し、Integerの演算は数ns程度です。そこで、点ごとに行う計算はすべてIntegerに置き換えました。
+2. インラインRBSで型を明示する
+   Spinelは型が推論できないと、値を汎用的な形で扱うため遅くなります。
+   `#:` コメントで型を書いておくと、Spinelが型を把握して効率のよいコードを生成してくれます。
+3. データ構造を単純にする
+   スキャンの点群を「座標の組の配列」ではなく「x座標の配列」と「y座標の配列」に分けたり、地図をバイト列で持ったりして、Spinelが扱いやすい形にしました。
+
+```ruby
+class Scan
+  attr_reader :xs, :ys #: Array[Integer]
+  attr_reader :guess #: Pose
+
+  #: (Array[Integer], Array[Integer], Pose) -> void
+  def initialize(xs, ys, guess)
+```
+
+https://github.com/yuuu/esp32-rover/blob/main/firmware/ruby/slam-standalone/slam/int_slam.rb
+
+1回のスキャン照合にかかる時間は、次のように縮みました。
+
+| 実装 | 照合時間 |
+| --- | ---: |
+| PC向けの実装そのまま（Float） | 2650ms |
+| Integerに置き換え（型注釈なし） | 345ms |
+| インラインRBSで型を明示 | 139ms |
+| データ構造を単純化 | **58ms** |
+
+LiDARは約120msで1回転するので、照合と地図の更新を合わせても1回転ぶんの処理が次の回転までに終わるようになりました。
+さらに、SLAMの処理はもう片方のコアのタスクで動かしているため、10ms周期の車輪の制御も遅れずに回せています。
 
 ## 今後の課題
 
+当初の目標であったSLAM走行は実現できました。
+現時点で次のような点が課題と感じています。
+
+- 電源スイッチがない
+    - シンプルに設計上の不備なのですが、このローバーには電源スイッチがありません
+    - 遊び終わったら毎回電池を外す必要があるのでかなり面倒に感じています
+- 基板が大きい
+    - 初めて作った基板なので勝手がわからなかったというのもありますが、かなりゆとりがあると感じています
+    - 頑張れば半分くらいのサイズにはできそうです
+- GCの影響を計測できていない
+    - Spinelにおいても内部で定期的にGCが動作しています
+    - 現状、ロボットが走行している最中にGCが動いたと感じる場面はないですが、リアルタイム性という観点では影響度合いをきちんと計測しておきたいところです
+
 ## まとめ
+
+AIが十分に賢くなったらエンジニアがコードを読んで理解する必要はなくなる、という意見もありますが、仕組みが気になるのがエンジニアです。
+今回、Claude Codeに頼りながファームウェアを実装したのですが、ソースコードがRubyであることで読みやすかったですし、そもそもソースコード量が少ないというのはやはりメリットだと感じました。
+
+紙面の都合上、説明を割愛した部分も多々ありますが、Spinelを使ってSLAMローバーを制御するまでの流れは以上のとおりです。
+みなさんが、Rubyを使ってロボットを開発する際の参考になれば幸いです。

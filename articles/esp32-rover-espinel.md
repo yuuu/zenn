@@ -1,5 +1,5 @@
 ---
-title: "Spinelでロボット制御：ESP32向けプラットフォーム「espinel」とSLAMローバー開発"
+title: "Rubyでロボット制御: SpinelとESP32で作るSLAMローバー開発記"
 emoji: "🤖"
 type: "tech" # tech: 技術記事 / idea: アイデア
 topics:
